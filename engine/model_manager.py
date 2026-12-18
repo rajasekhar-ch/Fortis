@@ -246,7 +246,6 @@ def download_tier(tier_id: str, progress_cb: Optional[Callable[[float], None]] =
             repo_id=repo,
             filename=filename,
             local_dir=settings.models_dir,
-            resume_download=True,
             tqdm_class=None,
         )
         set_selection(path)

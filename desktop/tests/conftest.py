@@ -27,6 +27,11 @@ _tmp = tempfile.mkdtemp(prefix="fortis-test-")
 
 os.environ["EMBEDDING_BACKEND"] = "hash-stub"
 os.environ["DB_PATH"] = os.path.join(_tmp, "engagements.sqlite3")
+os.environ["FORTIS_MODELS_DIR"] = os.path.join(_tmp, "models")
+# Placeholder so the engine sees a model and report routes leave stub mode.
+os.makedirs(os.environ["FORTIS_MODELS_DIR"], exist_ok=True)
+with open(os.path.join(os.environ["FORTIS_MODELS_DIR"], "placeholder.gguf"), "wb") as _f:
+    _f.write(b"not a real model")
 os.environ["CHROMA_PERSIST_DIR"] = os.path.join(_tmp, "chroma")
 os.environ["UPLOAD_DIR"] = os.path.join(_tmp, "uploads")
 os.environ["REPORT_DIR"] = os.path.join(_tmp, "reports")
