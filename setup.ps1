@@ -9,6 +9,67 @@ function Invoke-Native {
     try { & $Command } finally { $ErrorActionPreference = $prev }
 }
 
+
+# Detect the GPU
+function Get-GpuPlan {
+    # Force CPU if requested
+    if ($env:FORTIS_FORCE_CPU -eq "1") {
+        Write-Host "Forced CPU: FORTIS_FORCE_CPU=1"
+        return "cpu"
+    }
+
+    # Locate nvidia‑smi
+    $nvidiaSmi = Get-Command nvidia-smi -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+    if (-not $nvidiaSmi) {
+        Write-Host "nvidia-smi not found - defaulting to CPU"
+        return "cpu"
+    }
+
+    # Query GPU name & compute capability
+    $query = & $nvidiaSmi --query-gpu=name,compute_cap,memory.total --format=csv,noheader
+    if ($LASTEXITCODE -ne 0 -or -not $query) { Write-Host "nvidia-smi query failed - using CPU"; return "cpu" }
+        
+    $parts = $query -split ','
+    $gpuName    = $parts[0].Trim()
+    $computeCap = $parts[1].Trim()
+
+    # Grab CUDA driver version
+    try {
+        $fullOutput = (& $nvidiaSmi) -join "`n"
+        if ($fullOutput -match 'CUDA (UMD )?Version:\s*([0-9.]+)') {
+            $cudaVerStr = $matches[2]
+        } else {
+            throw "CUDA version not found in nvidia‑smi output"
+        }
+    } catch {
+        Write-Host "Error extracting CUDA version - defaulting to CPU: $_"
+        return "cpu"
+    }
+
+    # Convert to [Version] objects & compare
+    try {
+        $cudaVer   = [Version]$cudaVerStr
+        $compCapVer = [Version]$computeCap
+    } catch {
+        Write-Host "Invalid version format - defaulting to CPU: $_"
+        return "cpu"
+    }
+
+    $plan = "cpu"
+    if ($cudaVer -ge [Version]'13.0' -and $compCapVer -ge [Version]'7.5') {
+        $plan = "cu130"
+    }
+
+    # Print summary
+    Write-Host ("GPU: {0}, Compute Capability: {1}, CUDA: {2}, Plan: {3}" -f `
+        $gpuName, $computeCap, $cudaVerStr, $plan)
+
+    # Return the plan
+    return $plan
+}
+
+
+
 Write-Host ""
 Write-Host "  Fortis - Cybersecurity Advisor : setup" -ForegroundColor Cyan
 Write-Host "  ----------------------------------------" -ForegroundColor DarkGray
@@ -41,6 +102,7 @@ if (-not (Test-Path ".venv\Scripts\python.exe")) {
     Write-Host "  [ok] Virtual environment exists"
 }
 $venvPy = ".\.venv\Scripts\python.exe"
+
 
 # 3. dependencies (skipped when already present)
 $probe = Invoke-Native { & $venvPy -c "import fastapi, chromadb, fitz, docx, pptx, openpyxl, reportlab, huggingface_hub, uvicorn, multipart, rank_bm25, matplotlib, webview, pytest" 2>$null }
